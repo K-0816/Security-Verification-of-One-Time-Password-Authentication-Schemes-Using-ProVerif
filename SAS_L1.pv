@@ -1,0 +1,92 @@
+ free c: channel. 
+ free d: channel [private]. 
+ free e: channel [private]. 
+ 
+ type id. 
+ type passwd. 
+ type nonce. 
+ 
+ (* Xor *) 
+fun xor(bitstring,bitstring):bitstring. 
+equation forall x:bitstring,y:bitstring; xor(xor(x,y),y) = x. 
+equation forall x:bitstring; xor(x, xor(x,x)) = x. 
+equation forall x:bitstring; xor(xor(x,x),x) = x. 
+equation forall x:bitstring,y:bitstring; xor(y,xor(x,x)) = y. 
+
+(* Calculation *) 
+fun cal(bitstring,bitstring):bitstring.
+
+(* Reverse Calculation *)
+fun recal(bitstring,bitstring):bitstring.
+equation forall x:bitstring,y:bitstring; recal(cal(x,y),y)=x.
+equation forall x:bitstring,y:bitstring; recal(cal(x,y),x)=y.
+equation forall x:bitstring,y:bitstring; recal(y,cal(x,y))=x.
+equation forall x:bitstring,y:bitstring; recal(x,cal(x,y))=y.
+ 
+(* hash function *)   
+fun h(bitstring):bitstring. 
+  
+(* Queries *) 
+
+event endStoUauth. 
+event beginStoUauth. 
+
+query event(endStoUauth) ==> event(beginStoUauth). 
+ 
+(***************************************************************) 
+
+(*===== ユーザUの処理 start =====*) 
+let processU(S:bitstring) = 
+    in (d,(R1:bitstring, Unum:nat, Ucnt:nat)); 
+
+    new R2:bitstring;
+
+    let A1 = h(xor(S,R1)) in
+    let A2 = h(xor(S,R2)) in
+    let Alpha = xor(A2,A1) in
+    let Beta = cal(A2,A1) in
+
+    if Ucnt > 0 then(
+        event beginStoUauth;
+        out(c,(Alpha,Beta))
+    )else(
+        out(c,(Alpha,Beta));
+        out(d,(R2,Unum-1,Ucnt+1))
+    ).
+
+(*===== ユーザUの処理 end =====*) 
+
+(*===== サーバSの処理 start =====*) 
+let processS() = 
+    in (e,(A1:bitstring, Snum:nat, Scnt:nat));
+
+    in (c,(Alpha':bitstring, Beta':bitstring));
+    let v = xor(Alpha',A1) in
+
+    if Scnt > 0 then (
+
+        if Beta' = cal(v,A1) then
+            let A2 = v in
+            out (e,(A2, Snum-1, Scnt+1));
+            event endStoUauth
+    )else (
+        if Beta' = cal(v,A1) then
+            let A2 = v in
+            out (e,(A2, Snum-1, Scnt+1))
+    ).
+
+(*===== サーバSの処理 end =====*) 
+
+(* メインプロセス *) 
+process 
+    new S:bitstring; 
+    new R1:bitstring; 
+
+    let A1=h(xor(S,R1)) in 
+ 
+    (* Hybrid Theft Attack *) 
+    out(c,(A1)); 
+ 
+    out(d,(R1,5,1)); 
+    out(e,(A1,5,1)) 
+    | (!processU(S)) | (!processS()) 

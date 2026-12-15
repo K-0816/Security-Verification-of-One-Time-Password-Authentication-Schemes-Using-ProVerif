@@ -1,0 +1,90 @@
+free c: channel. 
+free d: channel [private]. 
+free e: channel [private]. 
+ 
+type id. 
+type passwd. 
+type nonce. 
+ 
+(* hash function *)   
+fun h(bitstring):bitstring. 
+  
+(* Queries *) 
+event endStoUauth. 
+event beginStoUauth. 
+query event(endStoUauth) ==> event(beginStoUauth). 
+ 
+(***************************************************************) 
+ 
+(*===== ユーザUの処理 start =====*) 
+let processU(UID:id,P:bitstring) = 
+ 
+    in(d,(Unum:nat, Ucnt:nat)); 
+ 
+    let H1=h(P) in 
+    let H2=h(H1) in 
+    let H3=h(H2) in 
+    let H4=h(H3) in 
+    let H5=h(H4) in 
+    let H6=h(H5) in 
+    let H7=h(H6) in 
+    let H8=h(H7) in 
+    let H9=h(H8) in 
+ 
+        if Ucnt = 1 then 
+            out(c,H9); 
+            out(d,(Unum-1,Ucnt+1)); 
+        if Ucnt = 2 then 
+            out(c,H8); 
+            out(d,(Unum-1,Ucnt+1)); 
+        if Ucnt = 3 then 
+            out(c,H7); 
+            out(d,(Unum-1,Ucnt+1)); 
+        if Ucnt = 4 then 
+            out(c,H6); 
+            out(d,(Unum-1,Ucnt+1)); 
+        if Ucnt = 5 then 
+            event beginStoUauth; 
+            out(c,H5); 
+            out(d,(Unum-1,Ucnt+1)). 
+(*===== ユーザUの処理 end =====*)
+
+(*===== サーバSの処理 start =====*) 
+let processS = 
+ 
+    in(e,(H10:bitstring, Snum:nat, Scnt:nat)); 
+ 
+        in(c,H9':bitstring); 
+            if H10=h(H9') then (* 認証成功 *) 
+ 
+            if Scnt > 5 then ( 
+                event endStoUauth 
+            )else( 
+                out(e,(H9',Snum-1,Scnt+1)) 
+            ). 
+(*===== サーバSの処理 end =====*) 
+ 
+ 
+(* メインプロセス *) 
+process 
+    new UID:id; 
+    new P:bitstring; 
+ 
+    let H1=h(P) in 
+    let H2=h(H1) in 
+    let H3=h(H2) in 
+    let H4=h(H3) in 
+    let H5=h(H4) in 
+    let H6=h(H5) in 
+    let H7=h(H6) in 
+    let H8=h(H7) in 
+    let H9=h(H8) in 
+    let H10=h(H9) in 
+ 
+    (* Hybrid Theft Attack *) 
+    out(c,H10); 
+ 
+    out(d,(5,1)); 
+    out(e,(H10,5,1)) 
+    | (!processU(UID,P)) | (!processS) 
+    

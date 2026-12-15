@@ -1,0 +1,89 @@
+free c: channel.
+free d: channel [private].
+free e: channel [private].
+type id.
+type passwd.
+type nonce.
+(* Xor *)
+fun xor(bitstring,bitstring):bitstring.
+equation
+forall x:bitstring,y:bitstring; xor(xor(x,y),y) = x.
+equation forall x:bitstring; xor(x, xor(x,x)) = x.
+equation forall x:bitstring; xor(xor(x,x),x) = x.
+equation forall x:bitstring,y:bitstring; xor(y,xor(x,x)) = y.
+(* hash function *)
+fun
+h(bitstring):bitstring.
+(* Queries *)
+event endStoUauth.
+event beginStoUauth.
+query event(endStoUauth) ==> event(beginStoUauth).
+(***************************************************************)
+(*=====ユーザ U の処理 start =====*)
+let processU(UID:id) =
+ in(d,(F1:bitstring,F2:bitstring,A1:bitstring,A2:bitstring,Q2:bitstring,Unum:nat,Ucnt:nat));
+let A3=h((UID,Q2,F2)) in
+let F3=h(A3) in
+let F2F1=xor(F2,F1) in
+let A1F2=xor(A1,F2) in
+let V2=h((A2,F3)) in
+let hF1V2=h((F1,V2)) in
+if Ucnt > 1 then  (
+event beginStoUauth;
+out(c,(UID,F2F1,A1F2,V2,hF1V2));
+in(c,(R1':bitstring,hR1F1':bitstring));
+if h((R1',F1))=hR1F1' then (* 認証 OK *)
+let Q3=h((Q2,R1')) in
+out(d,(F2,F3,A2,A3,Q3,Unum-1,Ucnt+1)) (* 秘匿通信路 d を通じて情報を更新*)
+) else(
+out(c,(UID,F2F1,A1F2,V2,hF1V2));
+in(c,(R1':bitstring,hR1F1':bitstring));
+if h((R1',F1))=hR1F1' then (* 認証 OK *)
+let Q3=h((Q2,R1')) in
+out(d,(F2,F3,A2,A3,Q3,Unum-1,Ucnt+1)) (* 秘匿通信路 d を通じて情報を更新*)
+      ).
+(*=====ユーザ U の処理 end =====*)
+(*=====サーバ S の処理 start=====*)
+let processS(UID:id) =
+in(e,(F1:bitstring,V1:bitstring,Snum:nat,Scnt:nat));
+in(c,(UID1':id,F2F1':bitstring,A1F2':bitstring,V2':bitstring,hF1V2':bitstring));
+if UID1'=UID then (* add *)
+let F2'=xor(F2F1',F1) in
+if F2' <> xor(F1,F1) then (* これがないと挙動がおかしい*)
+let A1'=xor(A1F2',F2') in
+if F1=h(A1') then
+if V1=h((A1',F2')) then
+if h((F1,V2'))=hF1V2' then (* 認証 OK *)
+if Scnt > 0 then (
+ event endStoUauth
+) else(
+new R1:bitstring;
+let hR1F1=h((R1,F1)) in
+out(c,(R1,hR1F1));
+out(e,(F2',V2',Snum-1,Scnt+1)) (* 秘匿通信路 e を通じて情報を更新*)
+      ).
+(*=====サーバ S の処理 end =====*)
+
+(*メインプロセス*)
+process
+new UID:id; (* User ID *)
+new P:bitstring; (* Password *)
+new R0:bitstring;
+new R00:bitstring;
+new F0:bitstring;
+(* 登録フェーズ開始*)
+let A1=h((UID,P,F0)) in
+let F1=h(A1) in
+let Q1=h((P,R00)) in
+let A2=h((UID,Q1,F1)) in
+let F2=h(A2) in
+let Q2=h((Q1,R0)) in
+let V1=h((A1,F2)) in
+(* Uに保存されている情報： ：(UID,F1,F2,A1,A2,Q2)*)
+(* S に保存されている情報： ：(UID,F1,V1)*)
+(* 登録フェーズ終了Attack *)
+out(c,(UID,F1,V1));
+(* 認証フェーズ開始*)
+out(d,(F1,F2,A1,A2,Q2,5,1)); (* 秘匿通信路 d を通じて processU へ情報を送信*)
+out(e,(F1,V1,5,1)) (* 秘匿通信路 e を通じて processS へ情報を送信*)
+| (!processU(UID)) | (!processS(UID))

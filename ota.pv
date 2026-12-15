@@ -1,0 +1,108 @@
+ free c: channel. 
+ free d: channel [private]. 
+ free e: channel [private]. 
+ 
+ type id. 
+ type passwd. 
+ type nonce. 
+ 
+ (* 共通鍵暗号 *) 
+ fun enc(bitstring, bitstring): bitstring. 
+ reduc forall x: bitstring, y: bitstring;  
+  dec(enc(x,y),y) = x. 
+ 
+ (* Xor *) 
+ fun xor(bitstring,bitstring):bitstring. 
+ equation forall x:bitstring,y:bitstring; xor(xor(x,y),y) = x. 
+ equation forall x:bitstring; xor(x, xor(x,x)) = x. 
+ equation forall x:bitstring; xor(xor(x,x),x) = x. 
+ equation forall x:bitstring,y:bitstring; xor(y,xor(x,x)) = y. 
+ 
+ (* Sum *) 
+ fun sum(bitstring,bitstring):bitstring. 
+ 
+ (* hash function *)   
+ fun F(bitstring):bitstring. 
+
+ (* Queries *) 
+ event endStoUauth. 
+ event endUtoSauth. 
+ event beginStoUauth.
+ event beginUtoSauth.
+ query event(endStoUauth) ==> event(beginStoUauth).
+ query event(endUtoSauth) ==> event(beginUtoSauth).
+ 
+
+ (*===== ユーザUの処理 start =====*) 
+ let processU(UID:id,S:bitstring) =  
+ in(d,(N1:bitstring,M1:bitstring,Unum:nat,Ucnt:nat)); 
+
+         new N2:bitstring; 
+         let A1=F((UID,xor(S,N1))) in 
+         let B1=F((UID,xor(S,N2))) in 
+         let Alpha=xor(xor(A1,B1),M1) in 
+         let Beta=sum(A1,B1) in 
+ 
+         if Ucnt > 1 then (
+             event beginUtoSauth; 
+             out(c,(UID,Alpha,Beta)); 
+             in(d,(Gamma':bitstring));
+             let M2=sum(A1,M1) in
+             let E=xor(A1,M2) in 
+            if Gamma'=E then
+             out(d,(N2,M2,Unum-1,Ucnt+1))
+         ) else ( 
+             out(c,(UID,Alpha,Beta)); 
+             in(c,(Gamma':bitstring));
+             let M2=sum(A1,M1) in
+             let E=xor(A1,M2) in 
+            if Gamma'=E then
+             out(d,(N2,M2,Unum-1,Ucnt+1)) ;
+             event endStoUauth
+         ). 
+ (*===== ユーザUの処理 end =====*) 
+ 
+ 
+ (*===== サーバSの処理 start =====*) 
+ let processS(UID:id) = 
+ 
+     in(e,(A1:bitstring,M1:bitstring, Snum:nat, Scnt:nat)); 
+ 
+         in(c,(UID':id,Alpha':bitstring,Beta':bitstring)); 
+
+        if UID=UID' then (         
+         let C=xor(xor(Alpha',A1),M1) in
+         let D=sum(C,A1) in
+
+         if Beta'=D then (* 認証成功 *) 
+          let M2=sum(A1,M1) in 
+          let Gamma=xor(A1,M2) in
+          let A2=C in
+             if Scnt > 1 then ( 
+                 out(c,(Gamma));
+                 event endUtoSauth;
+                 event beginStoUauth
+             )
+             else( 
+                 out(e,(A2,M2,Snum-1,Scnt+1)) 
+             )
+             ).
+ (*===== サーバSの処理 end =====*) 
+  
+ (* メインプロセス *)
+ process 
+     
+ new UID:id; 
+ new S:bitstring; 
+
+ new N1:bitstring; 
+ new M1:bitstring; 
+  
+ let A1=F((UID,xor(S,N1))) in 
+
+ (* Hybrid Theft Attack *) 
+ out(c,(UID,A1,M1)); 
+
+ out(d,(N1,M1,5,1)); 
+ out(e,(A1,M1,5,1)) 
+| (!processU(UID,S)) | (!processS(UID))

@@ -1,0 +1,81 @@
+free c: channel. 
+free d: channel [private]. 
+free e: channel [private]. 
+type id. 
+type passwd. 
+type nonce. 
+(* hash function *) 
+fun h(bitstring):bitstring. 
+ 
+(* Queries *) 
+event endStoUauth. 
+event beginStoUauth. 
+event endUtoSauth. 
+event beginUtoSauth. 
+query event(endUtoSauth) ==> event(beginUtoSauth). 
+query event(endStoUauth) ==> event(beginStoUauth). 
+(***************************************************************) 
+
+(*===== ユーザ U の処理 start =====*) 
+let processU(UID:id) = 
+ in(d,(K1:bitstring, P1:bitstring, C1:bitstring, hP1C1:bitstring, Unum:nat, 
+Ucnt:nat)); 
+ out(c,(UID)); 
+ 
+ in(c,(R1':bitstring,hR1C1':bitstring)); 
+ let hR1C1=h((R1',C1)) in 
+ if hR1C1=hR1C1' then 
+ event endUtoSauth; 
+ let C2=h((C1,R1')) in 
+ let K2=h((K1,R1')) in 
+ let P2=h((K2,C2)) in 
+ let hP2C2=h((P2,C2)) in 
+ let V2=h(hP2C2) in 
+ let hV2hP1C1=h((V2,hP1C1)) in 
+ if Ucnt > 1 then ( 
+ event beginStoUauth; 
+ out(c,(P1,V2,hV2hP1C1)); 
+ out(d,(K2,P2,C2,hP2C2,Unum-1,Ucnt+1)) 
+ ) else ( 
+ out(c,(P1,V2,hV2hP1C1)); 
+ out(d,(K2,P2,C2,hP2C2,Unum-1,Ucnt+1)) 
+ ). 
+(*===== ユーザ U の処理 end =====*) 
+
+(*===== サーバ S の処理 start =====*) 
+let processS(UID:id) = 
+ in(e,(C1:bitstring, V1:bitstring, Snum:nat, Scnt:nat)); 
+ in(c,(UID':id)); 
+ if UID'=UID then 
+ new R1:bitstring; 
+ let hR1C1=h((R1,C1)) in 
+ event beginUtoSauth; 
+ out(c,(R1,hR1C1)); 
+ in(c,(P1':bitstring,V2':bitstring,hV2hP1C1':bitstring)); 
+ let hP1C1=h((P1',C1)) in 
+ let V1'=h(hP1C1) in 
+ if V1=V1' then (* 認証成功 *) 
+ if Scnt > 1 then ( 
+ event endStoUauth 
+ )else( 
+ let hV2hP1C1=h((V2',hP1C1)) in 
+ if hV2hP1C1=hV2hP1C1' then 
+ let C2=h((C1,R1)) in 
+ out(e,(C2,V2',Snum-1,Scnt+1)) 
+ ). 
+(*===== サーバ S の処理 end =====*) 
+
+(* メインプロセス *) 
+process 
+ new UID:id; 
+ new K1:bitstring; 
+ new C1:bitstring; 
+ let P1=h((K1,C1)) in 
+ let hP1C1=h((P1,C1)) in 
+ let V1=h(hP1C1) in 
+ 
+ (* Hybrid Theft Attack *) 
+ out(c,(UID,C1,V1)); 
+ out(d,(K1,P1,C1,hP1C1,5,1)); 
+ out(e,(C1,V1,5,1)) 
+ | (!processU(UID)) | (!processS(UID))

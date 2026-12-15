@@ -1,0 +1,91 @@
+free c: channel. 
+free d: channel [private]. 
+free e: channel [private]. 
+ 
+type id. 
+type passwd. 
+type nonce. 
+ 
+(* Xor *) 
+fun xor(bitstring,bitstring):bitstring. 
+equation forall x:bitstring,y:bitstring; xor(xor(x,y),y) = x. 
+equation forall x:bitstring; xor(x, xor(x,x)) = x. 
+equation forall x:bitstring; xor(xor(x,x),x) = x. 
+equation forall x:bitstring,y:bitstring; xor(y,xor(x,x)) = y. 
+ 
+(* Sum *) 
+fun sum(bitstring,bitstring):bitstring. 
+ 
+(* hash function *)   
+fun h(bitstring):bitstring. 
+  
+(* Queries *) 
+event endStoUauth. 
+event beginStoUauth. 
+query event(endStoUauth) ==> event(beginStoUauth). 
+ 
+(***************************************************************) 
+ 
+(*===== ユーザUの処理 start =====*) 
+let processU(UID:id) = 
+ 
+    
+in(d,(P:bitstring,K:bitstring,N1:bitstring,A1:bitstring,F1:bitstring,Unum:nat,
+ Ucnt:nat)); 
+ 
+        new N2:bitstring; 
+        let A1=h((UID,P,N1)) in 
+        let A2=h((UID,P,N2)) in 
+        let F2=h((UID,A2)) in 
+        let Alpha=xor(F2,F1) in 
+        let F2K=sum(F2,K) in 
+        let Beta=xor(A1,F2K) in 
+ 
+        if Ucnt > 1 then ( 
+            event beginStoUauth; 
+            out(c,(UID,Alpha,Beta)); 
+            out(d,(P,K,N2,A2,F2,Unum-1,Ucnt+1))  
+        ) else ( 
+            out(c,(UID,Alpha,Beta)); 
+            out(d,(P,K,N2,A2,F2,Unum-1,Ucnt+1))  
+        ). 
+(*===== ユーザUの処理 end =====*) 
+ 
+ 
+(*===== サーバSの処理 start =====*) 
+let processS(UID:id) = 
+ 
+    in(e,(K:bitstring,F1:bitstring,Snum:nat,Scnt:nat)); 
+ 
+        in(c,(UID':id,Alpha':bitstring,Beta':bitstring)); 
+        if UID=UID' then 
+        if Alpha'<>xor(F1,F1) then 
+        let F2=xor(Alpha',F1) in 
+        let F2K=sum(F2,K) in 
+        let A1=xor(Beta',F2K) in 
+        let F1'=h((UID',A1)) in 
+        if F1'=F1 then          (* 認証成功 *) 
+ 
+            if Scnt > 1 then ( 
+                event endStoUauth 
+            )else( 
+                out(e,(K,F2,Snum-1,Scnt+1)) 
+            ). 
+(*===== サーバSの処理 end =====*) 
+ 
+ 
+(* メインプロセス *) 
+process 
+    new UID:id; 
+    new P:bitstring; 
+    new N1:bitstring; 
+    new K:bitstring; 
+    let A1=h((UID,P,N1)) in 
+    let F1=h((UID,A1)) in 
+ 
+    (* Hybrid Theft Attack *) 
+    out(c,(UID,K,F1)); 
+ 
+    out(d,(P,K,N1,A1,F1,5,1)); 
+    out(e,(K,F1,5,1)) 
+    | (!processU(UID)) | (!processS(UID)) 

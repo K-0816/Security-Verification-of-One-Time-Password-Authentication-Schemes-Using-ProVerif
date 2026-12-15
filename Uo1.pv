@@ -1,0 +1,71 @@
+free c: channel. 
+free d: channel [private]. 
+free e: channel [private]. 
+type id. 
+type passwd. 
+type nonce. 
+(* 共通鍵暗号 *) 
+fun enc(bitstring, bitstring): bitstring. 
+reduc forall x: bitstring, y: bitstring; 
+ dec(enc(x,y),y) = x. 
+(* hash function *) 
+fun h(bitstring):bitstring. 
+ 
+(* Queries *) 
+event endStoUauth. 
+event beginStoUauth. 
+query event(endStoUauth) ==> event(beginStoUauth). 
+(***************************************************************) 
+(*===== ユーザ U の処理 start =====*) 
+let processU(UID:id) = 
+ in(d,(C1:bitstring, R1:bitstring, Unum:nat, Ucnt:nat)); 
+ new R2:bitstring; 
+ let C2=h((C1,R2)) in 
+ let A2=h((R2,C2)) in 
+ let E_A2=enc(C2,A2) in 
+ let hC1E_A2=h((C1,E_A2)) in 
+ if Ucnt > 1 then ( 
+ event beginStoUauth; 
+ out(c,(UID,R1,E_A2,hC1E_A2,R2)); 
+ in(c,mess:nat); 
+ if mess=1 then 
+ out(d,(C2,R2,Unum-1,Ucnt+1)) 
+ ) else ( 
+ out(c,(UID,R1,E_A2,hC1E_A2,R2)); 
+ in(c,mess:nat); 
+ if mess=1 then 
+ out(d,(C2,R2,Unum-1,Ucnt+1)) 
+ ). 
+(*===== ユーザ U の処理 end =====*)
+(*===== サーバ S の処理 start =====*) 
+let processS(UID:id) = 
+ in(e,(C1:bitstring, E_A1:bitstring, Snum:nat, Scnt:nat)); 
+ 
+in(c,(UID':id,R1':bitstring,E_A2':bitstring,hC1E_A2':bitstring,R2':bitstring))
+; 
+ if UID'=UID then 
+ let A1=h((R1',C1)) in 
+ if dec(E_A1,A1) = C1 then (* 認証成功 *) 
+ if Scnt > 1 then ( 
+ event endStoUauth 
+ )else( 
+ if hC1E_A2'=h((C1,E_A2')) then 
+ let C2=h((C1,R2')) in 
+ out(e,(C2,E_A2',Snum-1,Scnt+1)); 
+ out(c,1) 
+ ). 
+(*===== サーバ S の処理 end =====*) 
+(* メインプロセス *) 
+process 
+ new UID:id; 
+ new I:bitstring; 
+ new R1:bitstring; 
+ let C1=h((I,R1)) in 
+ let A1=h((R1,C1)) in 
+ let E_A1=enc(C1,A1) in 
+ (* Hybrid Theft Attack *) 
+ out(c,(UID,C1,E_A1)); 
+ out(d,(C1,R1,5,1)); 
+ out(e,(C1,E_A1,5,1)) 
+ | (!processU(UID)) | (!processS(UID))
+ 
